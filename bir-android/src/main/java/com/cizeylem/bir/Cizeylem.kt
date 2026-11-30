@@ -114,6 +114,31 @@ object Cizeylem : AttributionSink {
         core?.handleDeepLink(url)
     }
 
+    /**
+     * Cihazın FCM kayıt belirtecini bildirir. Firebase sınıf yolundaysa SDK belirteci zaten kendisi
+     * okur; bu çağrı, belirteci başka bir yerden alan uygulamanın elle vermesi içindir.
+     *
+     * Olay yalnız gerçekten değiştiğinde gider: ilk kayıt, belirteç değişimi, izin durumu değişimi ve
+     * `reset()` sonrası (PLAN-BILDIRIM §7.3).
+     */
+    @JvmStatic
+    fun setPushToken(token: String) {
+        core?.setPushToken(token)
+    }
+
+    /**
+     * Bildirime dokunulduğunda çağrılır. BU FAZDA SÖZLEŞMEYİ SABİTLER: olay (`\$push_opened`) sonraki
+     * fazda yazılacak, şimdilik hiçbir iş tetiklenmez.
+     *
+     * Yükten yalnız `deep_link` anahtarı okunur; başka anahtar sözleşmenin parçası değildir.
+     * Sunucunun sessiz yoklaması (`silent` = `"1"`) yok sayılır: kullanıcıya hiçbir şey gösterilmez ve
+     * uygulamada hiçbir iş başlatılmaz.
+     */
+    @JvmStatic
+    @Suppress("UNUSED_PARAMETER")
+    fun handlePushOpen(data: Map<String, String>) {
+    }
+
     @JvmStatic
     fun flush() {
         core?.flush()

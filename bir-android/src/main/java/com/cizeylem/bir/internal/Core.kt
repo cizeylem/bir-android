@@ -69,6 +69,7 @@ internal class Core(
     private var queue: EventQueue? = null
     private var dispatcher: Dispatcher? = null
     private var contextProvider: ContextProvider? = null
+    private var pushTokens: PushTokenTracker? = null
     private var consent = Consent()
     private var deviceId: String? = null
     private var userId: String? = null
@@ -211,6 +212,17 @@ internal class Core(
         track(DEEP_LINK, DeepLink.params(url))
     }
 
+    /**
+     * Uygulamanın elle verdiği FCM belirteci. Firebase sınıf yolundaysa SDK belirteci zaten kendisi
+     * okur; bu çağrı onu ezmez, aynı değişim kuralından geçer.
+     */
+    fun setPushToken(token: String) {
+        scheduler.post {
+            if (!ready()) return@post
+            pushTokens?.submit(token)
+        }
+    }
+
     fun flush() = scheduler.post { drain() }
 
     fun reset() {
@@ -229,6 +241,10 @@ internal class Core(
                 null
             }
             sessionStore?.reset()
+            // Yeni distinct_id, cihazın belirteciyle yeniden eşleşmeli: aksi halde cihaz yeni kişiye
+            // hiç bağlanmaz ve hedeflenemez hale gelir (spec §5.1 kural 3).
+            pushTokens?.forget()
+            requestPushToken()
             distinctIdCache = deviceId
         }
     }
@@ -384,6 +400,12 @@ internal class Core(
         // Backoff monotonik saatle, `sent_at` duvar saatiyle: ikisi aynı kaynaktan gelemez.
         dispatcher = Dispatcher(q, send, elapsed, random, wallClock = now, warn = ::warn)
         contextProvider = ContextProvider(app, BuildConfig.LIB_VERSION)
+        // Belirteç durumu rızayla birlikte açılır: rıza yokken diskte iz bırakılmaz.
+        pushTokens = PushTokenTracker(
+            file = File(d, PUSH_FILE),
+            permission = { PushPermission.read(app) },
+            emit = { props -> write(EVENT_PUSH_TOKEN, now(), uuid(), props, null, null) },
+        )
         val once = LinkedHashMap<String, Any?>()
         // Devralma izi: panelde "Amplitude'dan gelen kullanıcı" kırılımı (SPEC §6).
         migratedFrom?.let { once["migrated_from"] = it }
@@ -406,7 +428,17 @@ internal class Core(
         // Callback'leri Core dağıtır (tracker kendi kendini kaydetmez): kayıt ana thread'de, ilk
         // Activity'den önce yapıldı; burada yalnız bayrak takılır ve o anki durum tracker'a aktarılır.
         mainPoster { attachTracker(t) }
+        // Firebase varsa belirteci SDK kendisi okur (uygulama kod yazmaz). Yoksa sessizce atlanır.
+        requestPushToken()
         refreshStats()
+    }
+
+    /**
+     * Firebase'den belirteci ister; cevap Firebase'in thread'inde gelir, iş çekirdeğe post edilir.
+     * Her açılışta çağrılır: değişim kuralı [PushTokenTracker] içindedir, burada değil.
+     */
+    private fun requestPushToken() {
+        FirebaseToken.request { token -> scheduler.post { pushTokens?.submit(token) } }
     }
 
     private fun attachTracker(t: LifecycleTracker) {
@@ -470,6 +502,7 @@ internal class Core(
         dispatcher = null
         sessionStore = null
         contextProvider = null
+        pushTokens = null
         deviceIdStore = null
         deviceId = null
         userId = null
@@ -484,6 +517,7 @@ internal class Core(
         File(d, USER_ID_FILE).delete()
         File(d, "state").delete()
         File(d, "session").delete()
+        File(d, PUSH_FILE).delete()
     }
 
     // --- event yazımı -------------------------------------------------------------------------------
@@ -714,6 +748,7 @@ internal class Core(
     private companion object {
         const val DIR_NAME = "cizeylem"
         const val USER_ID_FILE = "user_id"
+        const val PUSH_FILE = "push"
         const val IDENTIFY = "\$identify"
         const val DEEP_LINK = "cz_deep_link_opened"
         const val ATTRIBUTION = "cz_attribution"

@@ -51,6 +51,10 @@ kotlin {
 
 dependencies {
     // Çekirdekte üçüncü taraf bağımlılık yok: implementation/api satırı eklenmez.
+    // compileOnly: FCM belirtecini okuyan kod derlenebilsin diye; AAR'a GİRMEZ ve tüketiciye geçmez.
+    // ASLA implementation olmamalı — Firebase'i olmayan uygulamada push sessizce kapanmalı, çökmemeli
+    // (PLAN-BILDIRIM §5.2; AdvertisingId'deki bağımlılıksız erişim deseninin kardeşi).
+    compileOnly(libs.firebase.messaging)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     // Yalnız androidTest: AAR'a girmez, çekirdeğin çalışma zamanı bağımlılığı değildir.

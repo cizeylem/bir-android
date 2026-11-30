@@ -17,6 +17,9 @@ compose-bom = "2025.09.00"
 activity-compose = "1.10.1"
 leanback = "1.0.0"
 maven-publish = "0.37.0"
+# YALNIZ compileOnly: AAR'a girmez, tüketicinin derleme sınıf yoluna eklenmez. Firebase'i olmayan
+# uygulamada push sessizce kapanır (PLAN-BILDIRIM §5.2).
+firebase-messaging = "24.1.0"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -28,6 +31,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 leanback = { module = "androidx.leanback:leanback", version.ref = "leanback" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }

@@ -10,4 +10,11 @@
 
 # Kotlin'in genel API'de ürettiği yardımcılar (örn. @JvmOverloads köprüleri) yukarıdaki kuralla korunur.
 # org.json platformun parçasıdır ve SDK onu YANSIMA ile kullanmaz; ek kural gerekmez.
-# SDK hiçbir yerde Class.forName / newInstance kullanmaz, bu yüzden -keepclassmembers kuralı da yoktur.
+# Yansıma yalnız Firebase'in VARLIĞINI sınamak için kullanılır (Class.forName, aşağıya bakın); SDK
+# kendi sınıflarından hiçbirine yansımayla erişmez, bu yüzden -keepclassmembers kuralı da yoktur.
+
+# firebase-messaging `compileOnly` bağımlılıktır: Firebase kullanmayan uygulamada bu sınıflar yoktur ve
+# R8 "Missing class" uyarısı verir (AGP 8'de hata). Kod zaten sınıf yokluğuna hazırdır — push sessizce
+# kapanır — bu yüzden uyarı susturulur. KURAL EKLEMEZ: Firebase varsa tüketicinin kendi kuralları geçerlidir.
+-dontwarn com.google.firebase.messaging.**
+-dontwarn com.google.android.gms.tasks.**

@@ -92,7 +92,7 @@ kuyruk, `device_id` ve kullanıcı kimliği diskten silinir.
 
 `Cizeylem.initialize` · `track` · `identify` · `setUserProperties` · `setUserPropertiesOnce` ·
 `addUserProperties` · `unsetUserProperties` · `sendUserProperties` · `setConsent` · `setOptOut` ·
-`handleDeepLink` · `flush` · `reset` · `getDistinctId` · `stats`
+`handleDeepLink` · `setPushToken` · `handlePushOpen` · `flush` · `reset` · `getDistinctId` · `stats`
 — ve `Configuration`, `Consent`, `Stats`, `Logger`.
 Attribution modülünde tek giriş: `Attribution.initialize(app, facebookAppId?)`.
 
