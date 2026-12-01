@@ -173,7 +173,7 @@ object Cizeylem : AttributionSink {
         // Yalnız geçerli bir açılma işaretlenir; geçersiz yükte uygulama intent'ine dokunulmaz.
         if (com.cizeylem.bir.internal.PushOpen.runId(data) != null) {
             try {
-                intent.putExtra(PUSH_HANDLED_EXTRA, true)
+                intent?.putExtra(PUSH_HANDLED_EXTRA, true)
             } catch (e: RuntimeException) {
             }
         }
