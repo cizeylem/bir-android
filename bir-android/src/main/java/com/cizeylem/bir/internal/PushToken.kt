@@ -20,6 +20,9 @@ import java.io.IOException
  */
 internal const val EVENT_PUSH_TOKEN = "\$push_token"
 
+/** Bildirime dokunma olayı (PROTOCOL `$push_opened`); `$push_token` gibi yalnız iç yoldan gider, kamu `track`'ten değil. */
+internal const val EVENT_PUSH_OPENED = "\$push_opened"
+
 /**
  * Android'de ortam HER ZAMAN `production`'dır: FCM'de APNs'in sandbox/production ayrımı yoktur.
  * Sunucu ucu `production`/`sandbox` dışını reddeder, o yüzden değer burada sabittir.
@@ -112,10 +115,23 @@ internal object FirebaseToken {
 internal object PushOpen {
     const val KEY_DEEP_LINK = "deep_link"
     const val KEY_SILENT = "silent"
+    const val KEY_RUN_ID = "push_run_id"
 
     fun deepLink(data: Map<String, String>): String? {
         if (data[KEY_SILENT] == "1") return null
         return data[KEY_DEEP_LINK]?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Sunucunun `push_run_id`'si FCM `data`'da ONDALIK DİZGE olarak gelir. Yalnız rakamlardan oluşan,
+     * 1 ya da daha büyük ve Long'a sığan değer geçerlidir; yok / sayı değil / 0 / negatif / "+5" / taşan
+     * değer için `null` döner ve olay GÖNDERİLMEZ (sunucu aynı kuralla `push_opened_invalid` der).
+     */
+    fun runId(data: Map<String, String>): Long? {
+        if (data[KEY_SILENT] == "1") return null
+        val raw = data[KEY_RUN_ID]?.trim() ?: return null
+        if (raw.isEmpty() || raw.any { it !in '0'..'9' }) return null
+        return raw.toLongOrNull()?.takeIf { it >= 1 }
     }
 }
 

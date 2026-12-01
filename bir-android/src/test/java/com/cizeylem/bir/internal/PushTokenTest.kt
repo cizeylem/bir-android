@@ -217,11 +217,41 @@ class PushTokenTest {
 
     // --- handlePushOpen sözleşmesi ----------------------------------------------------------------
 
-    @Test fun `handlePushOpen bu fazda olay uretmez ve istisna atmaz`() {
-        Cizeylem.handlePushOpen(mapOf("deep_link" to "myapp://o"))
+    @Test fun `gecerli run id olay uretir ve props yalniz run_id`() {
         init()
         grant()
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "42", "deep_link" to "myapp://o", "x" to "y"))
+        val body = drain()
+        assertEquals(1, Regex(Regex.escape("\"event\":\"\$push_opened\"")).findAll(body).count())
+        assertTrue(body, body.contains("\"props\":{\"run_id\":42}"))
+    }
+
+    @Test fun `gecersiz run id olay uretmez`() {
+        init()
+        grant()
+        for (v in listOf("abc", "0", "-1", "+5", "", "1.5", "99999999999999999999")) {
+            Cizeylem.handlePushOpen(mapOf("push_run_id" to v))
+        }
         Cizeylem.handlePushOpen(mapOf("deep_link" to "myapp://o"))
+        Cizeylem.handlePushOpen(mapOf("silent" to "1", "push_run_id" to "7"))
+        assertEquals("", drain())
+    }
+
+    @Test fun `intent extras run id tasir`() {
+        init()
+        grant()
+        val intent = android.content.Intent().putExtra("push_run_id", "42").putExtra("deep_link", "myapp://o")
+        Cizeylem.handlePushOpen(intent)
+        Cizeylem.handlePushOpen(null as android.content.Intent?)
+        val body = drain()
+        assertTrue(body, body.contains("\"props\":{\"run_id\":42}"))
+        assertEquals(1, Regex(Regex.escape("\$push_opened")).findAll(body).count())
+    }
+
+    @Test fun `initialize oncesi ve rizasiz cagri olay uretmez`() {
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "42"))
+        init()
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "42"))
         assertEquals("", drain())
     }
 
@@ -233,5 +263,7 @@ class PushTokenTest {
         assertEquals("myapp://o", PushOpen.deepLink(mapOf("deep_link" to "myapp://o", "baska" to "x")))
         assertNull(PushOpen.deepLink(mapOf("baska" to "x")))
         assertNull(PushOpen.deepLink(emptyMap()))
+        assertEquals(42L, PushOpen.runId(mapOf("push_run_id" to "42")))
+        assertNull(PushOpen.runId(mapOf("push_run_id" to "0")))
     }
 }

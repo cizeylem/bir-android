@@ -127,16 +127,42 @@ object Cizeylem : AttributionSink {
     }
 
     /**
-     * Bildirime dokunulduğunda çağrılır. BU FAZDA SÖZLEŞMEYİ SABİTLER: olay (`\$push_opened`) sonraki
-     * fazda yazılacak, şimdilik hiçbir iş tetiklenmez.
+     * Bildirime dokunulduğunda çağrılır; dokunma başına BİR kez (görünme/ulaşma değil). Sunucunun FCM
+     * `data`'sına koyduğu `push_run_id` (ondalık dizge) geçerliyse `\$push_opened` olayı `{run_id}` ile
+     * gider; yoksa, sayı değilse ya da 1'den küçükse olay GÖNDERİLMEZ. Yükten başka yalnız `deep_link`
+     * sözleşmenin parçasıdır. Sunucunun sessiz yoklaması (`silent` = `"1"`) yok sayılır.
      *
-     * Yükten yalnız `deep_link` anahtarı okunur; başka anahtar sözleşmenin parçası değildir.
-     * Sunucunun sessiz yoklaması (`silent` = `"1"`) yok sayılır: kullanıcıya hiçbir şey gösterilmez ve
-     * uygulamada hiçbir iş başlatılmaz.
+     * [initialize][Cizeylem.initialize] ÖNCESİ çağrı kaybolur (diğer API çağrıları gibi); rıza yoksa
+     * olay yazılmaz. Soğuk açılışta bildirimi açan Activity'nin `onCreate`'inde, initialize'dan SONRA çağır.
      */
     @JvmStatic
-    @Suppress("UNUSED_PARAMETER")
     fun handlePushOpen(data: Map<String, String>) {
+        core?.handlePushOpen(data)
+    }
+
+    /**
+     * Kolaylık: bildirime dokunulunca açılan Activity'nin intent'i. FCM `data` anahtarları intent
+     * extras'ı olarak gelir; dizgeye çevrilebilen değerler [handlePushOpen]`(Map)`'e aktarılır.
+     * `onCreate`'te `intent`, `onNewIntent`'te yeni intent ile çağır.
+     */
+    @JvmStatic
+    fun handlePushOpen(intent: android.content.Intent?) {
+        val extras = try {
+            intent?.extras
+        } catch (e: RuntimeException) {
+            null
+        } ?: return
+        val data = LinkedHashMap<String, String>()
+        try {
+            for (key in extras.keySet()) {
+                @Suppress("DEPRECATION")
+                val v = extras.get(key)
+                if (v is String) data[key] = v else if (v is Number) data[key] = v.toString()
+            }
+        } catch (e: RuntimeException) {
+            return
+        }
+        handlePushOpen(data)
     }
 
     @JvmStatic

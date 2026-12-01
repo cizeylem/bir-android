@@ -88,6 +88,30 @@ Rıza yokken attribution sinyalleri kimliksiz uca (`POST /v1/attribution/anon`) 
 `device_id`, `user_id`, `distinct_id` ve `gaid` **bulunmaz**. `setConsent` ile `analytics` geri alınınca
 kuyruk, `device_id` ve kullanıcı kimliği diskten silinir.
 
+## Bildirime dokunma (`$push_opened`)
+
+Sunucu her görünür bildirimin FCM `data`'sına `push_run_id` (ondalık dizge) koyar. Kullanıcı bildirime
+dokunduğunda, açılan Activity'de **initialize'dan sonra** bir kez çağırın; SDK `$push_opened` olayını
+`{run_id}` ile gönderir (dokunma başına bir olay; görünme/ulaşma değil). `push_run_id` yok, sayı değil ya da
+1'den küçükse olay gitmez. Rıza yoksa olay yazılmaz; initialize öncesi çağrı kaybolur.
+
+```kotlin
+class MainActivity : Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        // Application.onCreate'te Cizeylem.initialize(...) çağrılmış olmalı
+        Cizeylem.handlePushOpen(intent)          // soğuk açılış
+    }
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        Cizeylem.handlePushOpen(i)               // uygulama açıkken dokunma
+    }
+}
+// Intent kullanmıyorsanız: Cizeylem.handlePushOpen(mapOf("push_run_id" to "4172"))
+```
+
+Aynı Intent'i (örn. ekran dönmesinde yeniden `onCreate`) iki kez vermeyin: her çağrı ayrı bir açılma sayılır.
+
 ## Genel API
 
 `Cizeylem.initialize` · `track` · `identify` · `setUserProperties` · `setUserPropertiesOnce` ·

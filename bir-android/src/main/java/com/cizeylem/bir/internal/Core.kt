@@ -213,6 +213,15 @@ internal class Core(
     }
 
     /**
+     * Bildirime dokunuldu: `$push_opened` olayı, YALNIZ `run_id` prop'uyla. Geçerli `push_run_id` yoksa
+     * hiçbir şey yazılmaz. Rıza ve initialize davranışı diğer olaylarla aynıdır ([track] yolu).
+     */
+    fun handlePushOpen(data: Map<String, String>) {
+        val runId = PushOpen.runId(data) ?: return
+        enqueueAsync(EVENT_PUSH_OPENED, mapOf("run_id" to runId), null, null)
+    }
+
+    /**
      * Uygulamanın elle verdiği FCM belirteci. Firebase sınıf yolundaysa SDK belirteci zaten kendisi
      * okur; bu çağrı onu ezmez, aynı değişim kuralından geçer.
      */
