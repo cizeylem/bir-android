@@ -144,6 +144,12 @@ object Cizeylem : AttributionSink {
      * Kolaylık: bildirime dokunulunca açılan Activity'nin intent'i. FCM `data` anahtarları intent
      * extras'ı olarak gelir; dizgeye çevrilebilen değerler [handlePushOpen]`(Map)`'e aktarılır.
      * `onCreate`'te `intent`, `onNewIntent`'te yeni intent ile çağır.
+     *
+     * Dokunma başına BİR olay: olay yazıldıktan sonra intent'e SDK'ya özgü bir işaret extra'sı
+     * (`com.cizeylem.bir.push_opened_handled`) konur; aynı Intent nesnesiyle sonraki çağrı (ekran dönmesinde
+     * `getIntent()` aynı nesneyi verir) olay yazmaz. Uygulamanın kendi extras'ı (`deep_link` dahil) silinmez.
+     * [handlePushOpen]`(Map)` imzası tekilleştirmez: her çağrı ayrı açılma sayılır. Süreç ölüp sistem
+     * intent'i yeniden kurarsa işaret kaybolur ve olay bir kez daha yazılabilir.
      */
     @JvmStatic
     fun handlePushOpen(intent: android.content.Intent?) {
@@ -152,6 +158,7 @@ object Cizeylem : AttributionSink {
         } catch (e: RuntimeException) {
             null
         } ?: return
+        if (extras.getBoolean(PUSH_HANDLED_EXTRA, false)) return
         val data = LinkedHashMap<String, String>()
         try {
             for (key in extras.keySet()) {
@@ -163,7 +170,16 @@ object Cizeylem : AttributionSink {
             return
         }
         handlePushOpen(data)
+        // Yalnız geçerli bir açılma işaretlenir; geçersiz yükte uygulama intent'ine dokunulmaz.
+        if (com.cizeylem.bir.internal.PushOpen.runId(data) != null) {
+            try {
+                intent.putExtra(PUSH_HANDLED_EXTRA, true)
+            } catch (e: RuntimeException) {
+            }
+        }
     }
+
+    private const val PUSH_HANDLED_EXTRA = "com.cizeylem.bir.push_opened_handled"
 
     @JvmStatic
     fun flush() {

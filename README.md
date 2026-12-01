@@ -110,7 +110,10 @@ class MainActivity : Activity() {
 // Intent kullanmıyorsanız: Cizeylem.handlePushOpen(mapOf("push_run_id" to "4172"))
 ```
 
-Aynı Intent'i (örn. ekran dönmesinde yeniden `onCreate`) iki kez vermeyin: her çağrı ayrı bir açılma sayılır.
+`handlePushOpen(intent)` olayı yazınca Intent'e SDK'ya özgü bir işaret extra'sı koyar; ekran dönmesinde
+`onCreate` yeniden çalışıp aynı Intent verilse bile ikinci olay yazılmaz (uygulamanın kendi extras'ı ve `deep_link`
+silinmez). `Map` imzası tekilleştirmez: her çağrı ayrı açılma sayılır. Süreç ölüp sistem Intent'i yeniden
+kurarsa işaret kaybolur.
 
 ## Genel API
 

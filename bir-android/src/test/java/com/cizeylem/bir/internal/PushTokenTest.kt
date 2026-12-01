@@ -248,6 +248,17 @@ class PushTokenTest {
         assertEquals(1, Regex(Regex.escape("\$push_opened")).findAll(body).count())
     }
 
+    @Test fun `ayni intent iki kez verilince tek olay ve uygulama extralari durur`() {
+        init()
+        grant()
+        val intent = android.content.Intent().putExtra("push_run_id", "42").putExtra("deep_link", "myapp://o")
+        Cizeylem.handlePushOpen(intent)
+        Cizeylem.handlePushOpen(intent)
+        assertEquals("myapp://o", intent.getStringExtra("deep_link"))
+        assertEquals("42", intent.getStringExtra("push_run_id"))
+        assertEquals(1, Regex(Regex.escape("\$push_opened")).findAll(drain()).count())
+    }
+
     @Test fun `initialize oncesi ve rizasiz cagri olay uretmez`() {
         Cizeylem.handlePushOpen(mapOf("push_run_id" to "42"))
         init()
