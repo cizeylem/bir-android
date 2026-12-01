@@ -104,16 +104,19 @@ class MainActivity : Activity() {
     }
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
+        setIntent(i)
         Cizeylem.handlePushOpen(i)               // uygulama açıkken dokunma
     }
 }
 // Intent kullanmıyorsanız: Cizeylem.handlePushOpen(mapOf("push_run_id" to "4172"))
 ```
 
-`handlePushOpen(intent)` olayı yazınca Intent'e SDK'ya özgü bir işaret extra'sı koyar; ekran dönmesinde
-`onCreate` yeniden çalışıp aynı Intent verilse bile ikinci olay yazılmaz (uygulamanın kendi extras'ı ve `deep_link`
-silinmez). `Map` imzası tekilleştirmez: her çağrı ayrı açılma sayılır. Süreç ölüp sistem Intent'i yeniden
-kurarsa işaret kaybolur.
+`handlePushOpen(intent)` olay kuyruğa GİRDİKTEN sonra Intent'e SDK'ya özgü bir işaret extra'sı koyar; ekran
+dönmesinde `onCreate` yeniden çalışıp aynı Intent nesnesi verilse bile ikinci olay yazılmaz (uygulamanın kendi
+extras'ı ve `deep_link` silinmez). initialize öncesi ya da rızasız çağrı işaret koymaz; rıza sonradan verilip
+aynı Intent yeniden verilirse açılma yazılır. Tekilleştirme yalnız aynı süreçte aynı Intent nesnesi içindir:
+Activity ya da süreç yeniden kurulursa ya da Intent kopyalanırsa (trampoline Activity) olay bir kez daha
+yazılabilir. `Map` imzası tekilleştirmez: her çağrı ayrı açılma sayılır.
 
 ## Genel API
 

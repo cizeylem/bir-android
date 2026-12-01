@@ -242,7 +242,6 @@ class PushTokenTest {
         grant()
         val intent = android.content.Intent().putExtra("push_run_id", "42").putExtra("deep_link", "myapp://o")
         Cizeylem.handlePushOpen(intent)
-        Cizeylem.handlePushOpen(null as android.content.Intent?)
         val body = drain()
         assertTrue(body, body.contains("\"props\":{\"run_id\":42}"))
         assertEquals(1, Regex(Regex.escape("\$push_opened")).findAll(body).count())
@@ -253,10 +252,60 @@ class PushTokenTest {
         grant()
         val intent = android.content.Intent().putExtra("push_run_id", "42").putExtra("deep_link", "myapp://o")
         Cizeylem.handlePushOpen(intent)
+        sch.run() // işaret çekirdek thread'inden ana thread'e döner
         Cizeylem.handlePushOpen(intent)
         assertEquals("myapp://o", intent.getStringExtra("deep_link"))
         assertEquals("42", intent.getStringExtra("push_run_id"))
         assertEquals(1, Regex(Regex.escape("\$push_opened")).findAll(drain()).count())
+    }
+
+    private val handled = "com.cizeylem.bir.push_opened_handled"
+    private fun opens(body: String) = Regex(Regex.escape("\$push_opened")).findAll(body).count()
+
+    @Test fun `rizasiz cagri isaret koymaz sonra riza verilince ayni intent tek olay yazar`() {
+        init()
+        val intent = android.content.Intent().putExtra("push_run_id", "42")
+        Cizeylem.handlePushOpen(intent)
+        sch.run()
+        assertFalse(intent.getBooleanExtra(handled, false))
+        grant()
+        Cizeylem.handlePushOpen(intent)
+        sch.run()
+        assertTrue(intent.getBooleanExtra(handled, false))
+        Cizeylem.handlePushOpen(intent)
+        assertEquals(1, opens(drain()))
+    }
+
+    @Test fun `initialize oncesi cagri isaret koymaz`() {
+        val intent = android.content.Intent().putExtra("push_run_id", "42")
+        Cizeylem.handlePushOpen(intent)
+        assertFalse(intent.getBooleanExtra(handled, false))
+    }
+
+    @Test fun `gecersiz yukte isaret konmaz`() {
+        init()
+        grant()
+        val intent = android.content.Intent().putExtra("push_run_id", "abc")
+        Cizeylem.handlePushOpen(intent)
+        sch.run()
+        assertFalse(intent.hasExtra(handled))
+        assertEquals(0, opens(drain()))
+    }
+
+    @Test fun `iki farkli intent iki olay yazar`() {
+        init()
+        grant()
+        Cizeylem.handlePushOpen(android.content.Intent().putExtra("push_run_id", "42"))
+        Cizeylem.handlePushOpen(android.content.Intent().putExtra("push_run_id", "42"))
+        assertEquals(2, opens(drain()))
+    }
+
+    @Test fun `Number extra run id olarak kabul edilir`() {
+        init()
+        grant()
+        Cizeylem.handlePushOpen(android.content.Intent().putExtra("push_run_id", 42L))
+        val body = drain()
+        assertTrue(body, body.contains("\"props\":{\"run_id\":42}"))
     }
 
     @Test fun `initialize oncesi ve rizasiz cagri olay uretmez`() {

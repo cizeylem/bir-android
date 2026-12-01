@@ -216,9 +216,17 @@ internal class Core(
      * Bildirime dokunuldu: `$push_opened` olayı, YALNIZ `run_id` prop'uyla. Geçerli `push_run_id` yoksa
      * hiçbir şey yazılmaz. Rıza ve initialize davranışı diğer olaylarla aynıdır ([track] yolu).
      */
-    fun handlePushOpen(data: Map<String, String>) {
+    fun handlePushOpen(data: Map<String, String>, onAccepted: (() -> Unit)? = null) {
         val runId = PushOpen.runId(data) ?: return
-        enqueueAsync(EVENT_PUSH_OPENED, mapOf("run_id" to runId), null, null)
+        // Zaman çağrı ANINDA alınır (enqueueAsync ile aynı kural).
+        val time = now()
+        scheduler.post {
+            if (!ready()) return@post
+            // Kuyruğa GERÇEKTEN girdiyse çağıran haberdar edilir (Intent işareti yalnız o zaman konur).
+            if (write(EVENT_PUSH_OPENED, time, uuid(), mapOf("run_id" to runId), null, null) && onAccepted != null) {
+                mainPoster(onAccepted)
+            }
+        }
     }
 
     /**

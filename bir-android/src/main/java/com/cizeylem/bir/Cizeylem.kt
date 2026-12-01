@@ -143,18 +143,22 @@ object Cizeylem : AttributionSink {
     /**
      * Kolaylık: bildirime dokunulunca açılan Activity'nin intent'i. FCM `data` anahtarları intent
      * extras'ı olarak gelir; dizgeye çevrilebilen değerler [handlePushOpen]`(Map)`'e aktarılır.
-     * `onCreate`'te `intent`, `onNewIntent`'te yeni intent ile çağır.
+     * `onCreate`'te `intent`, `onNewIntent`'te yeni intent ile çağır (`onNewIntent`'te önce `setIntent(i)`).
      *
-     * Dokunma başına BİR olay: olay yazıldıktan sonra intent'e SDK'ya özgü bir işaret extra'sı
-     * (`com.cizeylem.bir.push_opened_handled`) konur; aynı Intent nesnesiyle sonraki çağrı (ekran dönmesinde
-     * `getIntent()` aynı nesneyi verir) olay yazmaz. Uygulamanın kendi extras'ı (`deep_link` dahil) silinmez.
-     * [handlePushOpen]`(Map)` imzası tekilleştirmez: her çağrı ayrı açılma sayılır. Süreç ölüp sistem
-     * intent'i yeniden kurarsa işaret kaybolur ve olay bir kez daha yazılabilir.
+     * Tekilleştirme: olay GERÇEKTEN kuyruğa girdiyse (initialize edilmiş ve rıza açık) intent'e SDK'ya özgü bir
+     * işaret extra'sı (`com.cizeylem.bir.push_opened_handled`) ana thread'de konur; aynı süreçte AYNI Intent
+     * nesnesiyle sonraki çağrı (ekran dönmesinde `getIntent()` aynı nesneyi verir) olay yazmaz. initialize
+     * öncesi ya da rızasız çağrı işaret koymaz: rıza sonradan verilip aynı Intent yeniden verilirse açılma
+     * yazılır. Uygulamanın kendi extras'ı (`deep_link` dahil) silinmez.
+     *
+     * Sınırlar: işaret yalnız bellekteki nesnededir. Activity ya da süreç sistem tarafından yeniden kurulursa
+     * ya da Intent kopyalanırsa (trampoline Activity) olay bir kez daha yazılabilir. [handlePushOpen]`(Map)`
+     * imzası tekilleştirmez: her çağrı ayrı açılma sayılır.
      */
     @JvmStatic
-    fun handlePushOpen(intent: android.content.Intent?) {
+    fun handlePushOpen(intent: android.content.Intent) {
         val extras = try {
-            intent?.extras
+            intent.extras
         } catch (e: RuntimeException) {
             null
         } ?: return
@@ -169,11 +173,9 @@ object Cizeylem : AttributionSink {
         } catch (e: RuntimeException) {
             return
         }
-        handlePushOpen(data)
-        // Yalnız geçerli bir açılma işaretlenir; geçersiz yükte uygulama intent'ine dokunulmaz.
-        if (com.cizeylem.bir.internal.PushOpen.runId(data) != null) {
+        core?.handlePushOpen(data) {
             try {
-                intent?.putExtra(PUSH_HANDLED_EXTRA, true)
+                intent.putExtra(PUSH_HANDLED_EXTRA, true)
             } catch (e: RuntimeException) {
             }
         }

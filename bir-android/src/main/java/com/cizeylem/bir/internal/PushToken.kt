@@ -20,7 +20,7 @@ import java.io.IOException
  */
 internal const val EVENT_PUSH_TOKEN = "\$push_token"
 
-/** Bildirime dokunma olayı (PROTOCOL `$push_opened`); `$push_token` gibi yalnız iç yoldan gider, kamu `track`'ten değil. */
+/** Bildirime dokunma olayı (PROTOCOL `$push_opened`); SDK bu olayı yalnız `handlePushOpen`'dan üretir; kamu `track` `$` önekli olay adlarını süzmez, sunucu beyaz listeye ve tur doğrulamasına güvenir. */
 internal const val EVENT_PUSH_OPENED = "\$push_opened"
 
 /**
