@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.cizeylem.bir.internal.Core
+import com.cizeylem.bir.internal.PushOpen
 import com.cizeylem.bir.internal.ThreadScheduler
 import java.util.UUID
 
@@ -13,13 +14,26 @@ import java.util.UUID
  *
  * Tüm çağrılar çağıran thread'de ANINDA döner: disk, Binder ve ağ işinin tamamı SDK'nın tek thread'ine
  * post edilir (SPEC §3 "Eşzamanlılık"). `initialize` çağrılmadan yapılan çağrılar sessizce yok sayılır —
- * analitik, ana uygulamayı çökertmenin gerekçesi olamaz.
+ * analitik, ana uygulamayı çökertmenin gerekçesi olamaz. İki istisna: [setPushToken] (en sonuncusu) ve
+ * [handlePushOpen] (ilk 8 geçerli dokunma) tutulur ve initialize sonrası iletilir. Rıza yine uygulanır.
  *
  * `@JvmStatic` + `@JvmOverloads`: Java'dan `Cizeylem.track("ad")` biçiminde çağrılabilir (SPEC §1).
  */
 object Cizeylem : AttributionSink {
 
     @Volatile private var core: Core? = null
+
+    /**
+     * initialize ÖNCESİ gelen push çağrıları. Öteki çağrılar o anda düşer (kamu sözleşmesi), ama bu ikisi
+     * düşemez: analitiği geç başlatan uygulamada (rıza ekranı, splash) belirteç ve soğuk açılıştaki dokunma
+     * initialize'dan önce gelebilir. Belirteçten yalnız en sonuncusu; dokunmalar sırayla, en çok
+     * [PENDING_PUSH_OPEN_LIMIT] tane. Rıza çekirdekte uygulanır (rızasız dokunma yazılmaz).
+     * [core] ataması ile bekleyenlerin alınması aynı kilit altındadır: arada gelen çağrı kaybolmaz.
+     */
+    private val pendingLock = Any()
+    private var pendingPushToken: String? = null
+    private val pendingPushOpens = ArrayList<Pair<Map<String, String>, (() -> Unit)?>>()
+    internal const val PENDING_PUSH_OPEN_LIMIT = 8
 
     /**
      * `Application.onCreate` içinde, ilk Activity başlamadan ÖNCE çağrılmalıdır: geç çağrılırsa ilk
@@ -120,10 +134,19 @@ object Cizeylem : AttributionSink {
      *
      * Olay yalnız gerçekten değiştiğinde gider: ilk kayıt, belirteç değişimi, izin durumu değişimi ve
      * `reset()` sonrası (PLAN-BILDIRIM §7.3).
+     *
+     * initialize'dan ve rızadan ÖNCE çağrılabilir: belirteç (en sonuncusu) tutulur, SDK başlayıp rıza
+     * analitiğe izin verince gönderilir. Rıza gelene dek yalnız bellekte durur; açık bir ret atar.
      */
     @JvmStatic
     fun setPushToken(token: String) {
-        core?.setPushToken(token)
+        val c = synchronized(pendingLock) {
+            core ?: run {
+                pendingPushToken = token
+                null
+            }
+        } ?: return
+        c.setPushToken(token)
     }
 
     /**
@@ -132,12 +155,27 @@ object Cizeylem : AttributionSink {
      * gider; yoksa, sayı değilse ya da 1'den küçükse olay GÖNDERİLMEZ. Yükten başka yalnız `deep_link`
      * sözleşmenin parçasıdır. Sunucunun sessiz yoklaması (`silent` = `"1"`) yok sayılır.
      *
-     * [initialize][Cizeylem.initialize] ÖNCESİ çağrı kaybolur (diğer API çağrıları gibi); rıza yoksa
-     * olay yazılmaz. Soğuk açılışta bildirimi açan Activity'nin `onCreate`'inde, initialize'dan SONRA çağır.
+     * [initialize][Cizeylem.initialize] ÖNCESİ çağrı (analitiği geç başlatan uygulamada soğuk açılışta
+     * olağan) tutulur ve SDK başlayınca iletilir — ilk 8 geçerli dokunma. Rıza yoksa olay yazılmaz.
+     * Soğuk açılışta bildirimi açan Activity'nin `onCreate`'inde çağır; initialize'dan önce ya da sonra olması
+     * fark etmez.
      */
     @JvmStatic
     fun handlePushOpen(data: Map<String, String>) {
-        core?.handlePushOpen(data)
+        pushOpen(data, null)
+    }
+
+    private fun pushOpen(data: Map<String, String>, onAccepted: (() -> Unit)?) {
+        val c = synchronized(pendingLock) {
+            core ?: run {
+                // Geçersiz yük (run id yok, sessiz yoklama) zaten olay üretmez; sınırlı yeri kaplamasın.
+                if (PushOpen.runId(data) != null && pendingPushOpens.size < PENDING_PUSH_OPEN_LIMIT) {
+                    pendingPushOpens.add(LinkedHashMap(data) to onAccepted)
+                }
+                null
+            }
+        } ?: return
+        c.handlePushOpen(data, onAccepted)
     }
 
     /**
@@ -173,7 +211,7 @@ object Cizeylem : AttributionSink {
         } catch (e: RuntimeException) {
             return
         }
-        core?.handlePushOpen(data) {
+        pushOpen(data) {
             try {
                 intent.putExtra(PUSH_HANDLED_EXTRA, true)
             } catch (e: RuntimeException) {
@@ -247,12 +285,26 @@ object Cizeylem : AttributionSink {
 
     internal fun shutdownForTest() {
         core?.shutdown()
-        core = null
+        synchronized(pendingLock) {
+            core = null
+            pendingPushToken = null
+            pendingPushOpens.clear()
+        }
     }
 
     private fun start(next: Core) {
         core?.shutdown()
-        core = next
+        val (token, opens) = synchronized(pendingLock) {
+            core = next
+            val t = pendingPushToken
+            val o = ArrayList(pendingPushOpens)
+            pendingPushToken = null
+            pendingPushOpens.clear()
+            t to o
+        }
         next.start()
+        // Çekirdek işleri tek thread'de sırayla koşar: bunlar açılıştan SONRA işlenir.
+        token?.let { next.setPushToken(it) }
+        for ((data, onAccepted) in opens) next.handlePushOpen(data, onAccepted)
     }
 }

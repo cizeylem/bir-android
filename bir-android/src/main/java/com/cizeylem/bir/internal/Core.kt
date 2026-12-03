@@ -70,6 +70,13 @@ internal class Core(
     private var dispatcher: Dispatcher? = null
     private var contextProvider: ContextProvider? = null
     private var pushTokens: PushTokenTracker? = null
+    /**
+     * Rıza yokken ELLE verilen FCM belirteci ([setPushToken]). YALNIZ bellekte: diske yazılmaz, gönderilmez.
+     * Uygulamalar rızayı çoğu zaman initialize'dan sonra verir; analitik açılınca gönderilir, açık bir ret
+     * onu atar. (Firebase'den okunan belirteç zaten analitik açılınca istenir: [requestPushToken].)
+     * Yalnız çekirdeğin thread'inden okunur/yazılır.
+     */
+    private var pendingPushToken: String? = null
     private var consent = Consent()
     private var deviceId: String? = null
     private var userId: String? = null
@@ -235,7 +242,11 @@ internal class Core(
      */
     fun setPushToken(token: String) {
         scheduler.post {
-            if (!ready()) return@post
+            if (!ready()) {
+                // Düşürülmez: rıza sonra gelirse gönderilir (bkz. pendingPushToken, enableAnalytics).
+                pendingPushToken = token
+                return@post
+            }
             pushTokens?.submit(token)
         }
     }
@@ -447,6 +458,10 @@ internal class Core(
         mainPoster { attachTracker(t) }
         // Firebase varsa belirteci SDK kendisi okur (uygulama kod yazmaz). Yoksa sessizce atlanır.
         requestPushToken()
+        pendingPushToken?.let { token ->
+            pendingPushToken = null
+            pushTokens?.submit(token)
+        }
         refreshStats()
     }
 
@@ -513,6 +528,8 @@ internal class Core(
      */
     private fun disableAnalytics() {
         analytics = false
+        // Açık "hayır": rızadan önce gelen belirteç sonradan gönderilmez.
+        pendingPushToken = null
         mainPoster { tracker = null }
         val d = dir
         queue = null

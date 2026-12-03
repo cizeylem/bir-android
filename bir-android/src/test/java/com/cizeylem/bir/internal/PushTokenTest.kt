@@ -315,6 +315,93 @@ class PushTokenTest {
         assertEquals("", drain())
     }
 
+    // --- initialize ve rıza öncesi ----------------------------------------------------------------
+    //
+    // Analitiği geç başlatan uygulamada (rıza ekranı, splash) belirteç ve soğuk açılıştaki dokunma
+    // initialize'dan ÖNCE gelebilir. Eskiden düşüyorlardı; artık tutulup SDK başlayınca iletilir.
+    // Rıza yine uygulanır: belirteç rıza gelene dek yalnız bellekte bekler, rızasız dokunma yazılmaz.
+
+    /** Önceki bir süreçte rıza verilmiş kullanıcı: rıza diske yazılır, sonraki çekirdek onu okur. */
+    private fun persistConsent() {
+        init()
+        grant()
+        Cizeylem.shutdownForTest()
+    }
+
+    @Test fun `initialize oncesi token baslayip riza gelince gider yalniz sonuncusu`() {
+        Cizeylem.setPushToken("fcm-old")
+        Cizeylem.setPushToken("fcm-new")
+        init()
+        assertEquals("rıza yokken gitmez", 0, pushEvents(drain()))
+        assertFalse("rıza yokken diske iz yok", File(dir(), "push").exists())
+        Cizeylem.setConsent(Consent(analytics = true))
+        val body = drain()
+        assertEquals(1, pushEvents(body))
+        assertTrue(body, body.contains("\"token\":\"fcm-new\""))
+    }
+
+    @Test fun `riza oncesi elle verilen token riza gelince gider`() {
+        init()
+        Cizeylem.setPushToken("fcm-token-1")
+        assertEquals(0, pushEvents(drain()))
+        Cizeylem.setConsent(Consent(analytics = true))
+        assertEquals(1, pushEvents(drain()))
+    }
+
+    @Test fun `riza reddi bekleyen tokeni atar`() {
+        init()
+        Cizeylem.setPushToken("fcm-token-1")
+        sch.run()
+        Cizeylem.setConsent(Consent(analytics = false))
+        sch.run()
+        Cizeylem.setConsent(Consent(analytics = true))
+        assertEquals("açık bir retten önce gelen token sonradan gönderilmez", 0, pushEvents(drain()))
+    }
+
+    @Test fun `initialize oncesi dokunma rizasi olan kullanicida gider ve intent isaretlenir`() {
+        persistConsent()
+        // Soğuk açılış: Activity onCreate'te, uygulama analitiği henüz başlatmamışken.
+        val intent = android.content.Intent().putExtra("push_run_id", "42")
+        Cizeylem.handlePushOpen(intent)
+        assertFalse("kuyruğa girmeden işaret yok", intent.getBooleanExtra(handled, false))
+        init()
+        val body = drain()
+        assertEquals(1, opens(body))
+        assertTrue(body, body.contains("\"props\":{\"run_id\":42}"))
+        assertTrue("olay kuyruğa girince işaret konur", intent.getBooleanExtra(handled, false))
+    }
+
+    @Test fun `initialize oncesi dokunma riza yoksa yazilmaz`() {
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "42"))
+        init()
+        Cizeylem.setConsent(Consent(analytics = true))
+        assertEquals("rızasız yapılmış dokunma rıza sonradan gelse de yazılmaz", 0, opens(drain()))
+    }
+
+    @Test fun `initialize oncesi dokunmalar sinirli ve gecersizler yer kaplamaz`() {
+        persistConsent()
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "abc")) // geçersiz: tutulmaz
+        Cizeylem.handlePushOpen(mapOf("silent" to "1", "push_run_id" to "5")) // sessiz yoklama
+        for (run in 1..(Cizeylem.PENDING_PUSH_OPEN_LIMIT + 3)) {
+            Cizeylem.handlePushOpen(mapOf("push_run_id" to run.toString()))
+        }
+        init()
+        val body = drain()
+        val runs = Regex("\"run_id\":(\\d+)").findAll(body).map { it.groupValues[1].toInt() }.toList()
+        assertEquals((1..Cizeylem.PENDING_PUSH_OPEN_LIMIT).toList(), runs)
+    }
+
+    @Test fun `bekleyenler testler arasinda sizmaz`() {
+        Cizeylem.setPushToken("fcm-leak")
+        Cizeylem.handlePushOpen(mapOf("push_run_id" to "9"))
+        Cizeylem.shutdownForTest()
+        init()
+        grant()
+        val body = drain()
+        assertEquals(0, pushEvents(body))
+        assertEquals(0, opens(body))
+    }
+
     @Test fun `sessiz yoklama yok sayilir`() {
         // silent="1" yükü kullanıcıya hiçbir şey göstermemeli, uygulamada iş tetiklememeli.
         assertNull(PushOpen.deepLink(mapOf("silent" to "1")))

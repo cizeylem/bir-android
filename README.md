@@ -67,7 +67,11 @@ Attribution modülü eklendiyse, `Cizeylem.initialize`'dan **sonra** `Attributio
 
 Tüm çağrılar çağıran thread'de **anında** döner; disk, Binder ve ağ işi SDK'nın kendi thread'ine
 gider. `initialize` çağrılmadan yapılan çağrılar sessizce yok sayılır — analitik, uygulamanızı
-çökertmenin gerekçesi olamaz.
+çökertmenin gerekçesi olamaz. **Push hariç:** `setPushToken` ve `handlePushOpen`, analitiği geç (rıza
+ekranı, splash sonrası) başlatan uygulamada `initialize`'dan önce gelebilir; SDK belirtecin en sonuncusunu
+ve ilk 8 geçerli dokunmayı tutar, `initialize` sonrası iletir. Rıza yine uygulanır: belirteç rıza gelene dek
+yalnız bellekte bekler (diske yazılmaz, gönderilmez), açık bir ret onu atar; rıza yokken yapılmış dokunma
+yazılmaz. Yani bu iki çağrıyı başlatma sırasını düşünmeden doğrudan yapabilirsiniz.
 
 ## `INTERNET` izni
 
