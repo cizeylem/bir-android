@@ -1,6 +1,7 @@
 package com.cizeylem.bir
 
 import android.app.Application
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,7 +16,8 @@ import java.util.UUID
  * Tüm çağrılar çağıran thread'de ANINDA döner: disk, Binder ve ağ işinin tamamı SDK'nın tek thread'ine
  * post edilir (SPEC §3 "Eşzamanlılık"). `initialize` çağrılmadan yapılan çağrılar sessizce yok sayılır —
  * analitik, ana uygulamayı çökertmenin gerekçesi olamaz. İki istisna: [setPushToken] (en sonuncusu) ve
- * [handlePushOpen] (ilk 8 geçerli dokunma) tutulur ve initialize sonrası iletilir. Rıza yine uygulanır.
+ * [handlePushOpen] (ilk 8 geçerli dokunma — ölçülecek açılma ya da açılacak sayfa taşıyan) tutulur ve
+ * initialize sonrası iletilir. Rıza yine uygulanır; deep link yönlendirmesi rızaya bakmaz.
  *
  * `@JvmStatic` + `@JvmOverloads`: Java'dan `Cizeylem.track("ad")` biçiminde çağrılabilir (SPEC §1).
  */
@@ -32,7 +34,14 @@ object Cizeylem : AttributionSink {
      */
     private val pendingLock = Any()
     private var pendingPushToken: String? = null
-    private val pendingPushOpens = ArrayList<Pair<Map<String, String>, (() -> Unit)?>>()
+    private val pendingPushOpens = ArrayList<PendingOpen>()
+
+    /** Bekleyen dokunma: yükün kopyası ve iki geri çağrı (olay kuyruğa girdi / link devredildi). */
+    private class PendingOpen(
+        val data: Map<String, String>,
+        val onAccepted: (() -> Unit)?,
+        val onRouted: (() -> Unit)?,
+    )
     internal const val PENDING_PUSH_OPEN_LIMIT = 8
 
     /**
@@ -150,32 +159,43 @@ object Cizeylem : AttributionSink {
     }
 
     /**
-     * Bildirime dokunulduğunda çağrılır; dokunma başına BİR kez (görünme/ulaşma değil). Sunucunun FCM
-     * `data`'sına koyduğu `push_run_id` (ondalık dizge) geçerliyse `\$push_opened` olayı `{run_id}` ile
-     * gider; yoksa, sayı değilse ya da 1'den küçükse olay GÖNDERİLMEZ. Yükten başka yalnız `deep_link`
-     * sözleşmenin parçasıdır. Sunucunun sessiz yoklaması (`silent` = `"1"`) yok sayılır.
+     * Bildirime dokunulduğunda çağrılır; dokunma başına BİR kez (görünme/ulaşma değil). İKİ iş yapılır:
+     *
+     * 1. **Ölçüm.** Sunucunun FCM `data`'sına koyduğu `push_run_id` (ondalık dizge) geçerliyse
+     *    `\$push_opened` olayı `{run_id}` ile gider; yoksa, sayı değilse ya da 1'den küçükse olay
+     *    GÖNDERİLMEZ.
+     * 2. **Sayfa.** `deep_link` varsa uygulamanın yönlendirmesine verilir
+     *    ([Configuration.pushOpenHandler]; yoksa uygulamanın KENDİ intent filtrelerine düşürülür).
+     *    Bu iş RIZAYA BAĞLI DEĞİLDİR: kullanıcı bir sayfa açmak için dokundu.
+     *
+     * Yükten yalnız bu iki anahtar ve `silent` sözleşmenin parçasıdır; sunucunun sessiz yoklaması
+     * (`silent` = `"1"`) hiçbir şey tetiklemez. `cz_deep_link_opened` buradan YAZILMAZ: o, uygulamanın
+     * kendi deep link işleyicisinden gelir.
      *
      * [initialize][Cizeylem.initialize] ÖNCESİ çağrı (analitiği geç başlatan uygulamada soğuk açılışta
-     * olağan) tutulur ve SDK başlayınca iletilir — ilk 8 geçerli dokunma. Rıza yoksa olay yazılmaz.
+     * olağan) tutulur ve SDK başlayınca iletilir — ilk 8 geçerli dokunma, deep link'i de o anda
+     * yönlendirilir. Rıza yoksa olay yazılmaz (sayfa yine açılır).
      * Soğuk açılışta bildirimi açan Activity'nin `onCreate`'inde çağır; initialize'dan önce ya da sonra olması
      * fark etmez.
      */
     @JvmStatic
     fun handlePushOpen(data: Map<String, String>) {
-        pushOpen(data, null)
+        pushOpen(data, null, null)
     }
 
-    private fun pushOpen(data: Map<String, String>, onAccepted: (() -> Unit)?) {
+    private fun pushOpen(data: Map<String, String>, onAccepted: (() -> Unit)?, onRouted: (() -> Unit)?) {
         val c = synchronized(pendingLock) {
             core ?: run {
-                // Geçersiz yük (run id yok, sessiz yoklama) zaten olay üretmez; sınırlı yeri kaplamasın.
-                if (PushOpen.runId(data) != null && pendingPushOpens.size < PENDING_PUSH_OPEN_LIMIT) {
-                    pendingPushOpens.add(LinkedHashMap(data) to onAccepted)
+                // Yapacak işi olan yük tutulur: ölçülecek açılma (run id) ya da açılacak sayfa
+                // (deep link). İkisi de yoksa — sessiz yoklama, boş yük — sınırlı yeri kaplamasın.
+                val useful = PushOpen.runId(data) != null || PushOpen.deepLink(data) != null
+                if (useful && pendingPushOpens.size < PENDING_PUSH_OPEN_LIMIT) {
+                    pendingPushOpens.add(PendingOpen(LinkedHashMap(data), onAccepted, onRouted))
                 }
                 null
             }
         } ?: return
-        c.handlePushOpen(data, onAccepted)
+        c.handlePushOpen(data, onAccepted, onRouted)
     }
 
     /**
@@ -183,24 +203,28 @@ object Cizeylem : AttributionSink {
      * extras'ı olarak gelir; dizgeye çevrilebilen değerler [handlePushOpen]`(Map)`'e aktarılır.
      * `onCreate`'te `intent`, `onNewIntent`'te yeni intent ile çağır (`onNewIntent`'te önce `setIntent(i)`).
      *
-     * Tekilleştirme: olay GERÇEKTEN kuyruğa girdiyse (initialize edilmiş ve rıza açık) intent'e SDK'ya özgü bir
-     * işaret extra'sı (`com.cizeylem.bir.push_opened_handled`) ana thread'de konur; aynı süreçte AYNI Intent
-     * nesnesiyle sonraki çağrı (ekran dönmesinde `getIntent()` aynı nesneyi verir) olay yazmaz. initialize
-     * öncesi ya da rızasız çağrı işaret koymaz: rıza sonradan verilip aynı Intent yeniden verilirse açılma
-     * yazılır. Uygulamanın kendi extras'ı (`deep_link` dahil) silinmez.
+     * Tekilleştirme İKİ AYRI İŞARETLE, her iş kendi işaretiyle: olay GERÇEKTEN kuyruğa girdiyse
+     * (initialize edilmiş ve rıza açık) `com.cizeylem.bir.push_opened_handled`, link devredildiyse
+     * `com.cizeylem.bir.push_link_opened` ana thread'de konur. Aynı süreçte AYNI Intent nesnesiyle
+     * sonraki çağrı (ekran dönmesinde `getIntent()` aynı nesneyi verir) o işi tekrarlamaz. İşaretler
+     * ayrıdır çünkü yönlendirme rızaya bakmaz: rızasız çağrı olay işaretini koymaz, rıza sonradan
+     * verilip aynı Intent yeniden verilirse açılma yazılır — ama sayfa ikinci kez açılmaz.
+     * Uygulamanın kendi extras'ı (`deep_link` dahil) silinmez.
      *
      * Sınırlar: işaret yalnız bellekteki nesnededir. Activity ya da süreç sistem tarafından yeniden kurulursa
-     * ya da Intent kopyalanırsa (trampoline Activity) olay bir kez daha yazılabilir. [handlePushOpen]`(Map)`
-     * imzası tekilleştirmez: her çağrı ayrı açılma sayılır.
+     * ya da Intent kopyalanırsa (trampoline Activity) olay bir kez daha yazılabilir ve sayfa yeniden
+     * açılabilir. [handlePushOpen]`(Map)` imzası tekilleştirmez: her çağrı ayrı açılma sayılır.
      */
     @JvmStatic
-    fun handlePushOpen(intent: android.content.Intent) {
+    fun handlePushOpen(intent: Intent) {
         val extras = try {
             intent.extras
         } catch (e: RuntimeException) {
             null
         } ?: return
-        if (extras.getBoolean(PUSH_HANDLED_EXTRA, false)) return
+        val counted = extras.getBoolean(PUSH_HANDLED_EXTRA, false)
+        val opened = extras.getBoolean(PUSH_LINK_EXTRA, false)
+        if (counted && opened) return
         val data = LinkedHashMap<String, String>()
         try {
             for (key in extras.keySet()) {
@@ -211,15 +235,30 @@ object Cizeylem : AttributionSink {
         } catch (e: RuntimeException) {
             return
         }
-        pushOpen(data) {
-            try {
-                intent.putExtra(PUSH_HANDLED_EXTRA, true)
-            } catch (e: RuntimeException) {
-            }
+        // Yapılmış olan iş, anahtarı düşürülerek kapatılır: ayrı bayrak taşımaya gerek kalmaz.
+        if (counted) data.remove(PushOpen.KEY_RUN_ID)
+        if (opened) data.remove(PushOpen.KEY_DEEP_LINK)
+        pushOpen(
+            data,
+            onAccepted = { mark(intent, PUSH_HANDLED_EXTRA) },
+            onRouted = { mark(intent, PUSH_LINK_EXTRA) },
+        )
+    }
+
+    private fun mark(intent: Intent, extra: String) {
+        try {
+            intent.putExtra(extra, true)
+        } catch (e: RuntimeException) {
         }
     }
 
     private const val PUSH_HANDLED_EXTRA = "com.cizeylem.bir.push_opened_handled"
+
+    /**
+     * Yönlendirmenin kendi işareti: olayınkinden AYRI, çünkü yönlendirme rızaya bakmaz ve olay
+     * yazılmadan da gerçekleşmiş olabilir. Aynı Intent nesnesiyle ikinci çağrı sayfayı tekrar açmaz.
+     */
+    private const val PUSH_LINK_EXTRA = "com.cizeylem.bir.push_link_opened"
 
     @JvmStatic
     fun flush() {
@@ -305,6 +344,6 @@ object Cizeylem : AttributionSink {
         next.start()
         // Çekirdek işleri tek thread'de sırayla koşar: bunlar açılıştan SONRA işlenir.
         token?.let { next.setPushToken(it) }
-        for ((data, onAccepted) in opens) next.handlePushOpen(data, onAccepted)
+        for (o in opens) next.handlePushOpen(o.data, o.onAccepted, o.onRouted)
     }
 }

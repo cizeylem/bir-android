@@ -6,7 +6,8 @@
         android:allowBackup="false"
         android:label="Çizeylem Telefon"
         android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- singleTop: uygulama açıkken gelen bildirim intent'i yeni Activity yığını değil onNewIntent üretir. -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -12,6 +12,20 @@ fun interface Logger {
 }
 
 /**
+ * Bildirime dokunulduğunda açılacak deep link'i UYGULAMANIN kendi yönlendirmesine veren kanal.
+ *
+ * Verilmezse SDK linki uygulamanın KENDİ intent filtrelerine düşürür (`ACTION_VIEW`, `setPackage`
+ * kendi paketimiz): manifest'te şema/host bildirilmişse sayfa yine açılır, bildirilmemişse hiçbir şey
+ * olmaz. Kendi yönlendiricisi (tek Activity, Compose Navigation, router sınıfı) olan uygulama bunu
+ * vererek Activity'nin yeniden başlatılmasından kaçınır.
+ *
+ * Ana thread'de çağrılır. İçinde atılan istisna yutulur: bildirim, uygulamayı çökertmenin gerekçesi değil.
+ */
+fun interface PushOpenHandler {
+    fun onPushOpen(deepLink: String)
+}
+
+/**
  * SDK yapılandırması (SPEC §1/§3). Tüm alanlar değişmez; `Cizeylem.initialize` sırasında okunur.
  *
  * `@JvmOverloads`: Java çağıranlar `new Configuration("ck_w_…")` kısa biçimini kullanabilsin diye.
@@ -24,6 +38,8 @@ fun interface Logger {
  * @param maxQueueEvents Kuyruğun mantıksal üst sınırı; dolunca en eski event düşer.
  * @param legacyAmplitude Amplitude kurulumundan kimlik devralma denensin mi (salt okuma).
  * @param logger Uyarı kanalı; yoksa SDK sessizdir.
+ * @param pushOpenHandler Bildirimden gelen deep link'i alan uygulama yönlendiricisi; yoksa link
+ *   uygulamanın kendi intent filtrelerine düşürülür.
  */
 class Configuration @JvmOverloads constructor(
     val writeKey: String,
@@ -34,4 +50,5 @@ class Configuration @JvmOverloads constructor(
     val maxQueueEvents: Int = 1000,
     val legacyAmplitude: Boolean = true,
     val logger: Logger? = null,
+    val pushOpenHandler: PushOpenHandler? = null,
 )

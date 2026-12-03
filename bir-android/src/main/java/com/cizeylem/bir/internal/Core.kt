@@ -2,6 +2,9 @@ package com.cizeylem.bir.internal
 
 import android.app.Activity
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import com.cizeylem.bir.BuildConfig
 import com.cizeylem.bir.Configuration
@@ -220,10 +223,24 @@ internal class Core(
     }
 
     /**
-     * Bildirime dokunuldu: `$push_opened` olayı, YALNIZ `run_id` prop'uyla. Geçerli `push_run_id` yoksa
-     * hiçbir şey yazılmaz. Rıza ve initialize davranışı diğer olaylarla aynıdır ([track] yolu).
+     * Bildirime dokunuldu. İKİ AYRI İŞ, biri ötekini bekletmez:
+     *
+     * 1. **Yönlendirme.** `deep_link` varsa uygulamanın yönlendirmesine verilir. Rızaya ve kuyruğa
+     *    BAĞLI DEĞİLDİR: kullanıcı bir sayfa açmak için dokundu, analitik rızası o sayfayı açmanın
+     *    koşulu olamaz. [onRouted] yalnız link gerçekten devredildiğinde çağrılır.
+     * 2. **Ölçüm.** Geçerli `push_run_id` varsa `$push_opened` olayı YALNIZ `run_id` prop'uyla
+     *    yazılır; yoksa olay yazılmaz. Rıza ve initialize davranışı diğer olaylarla aynıdır.
+     *    [onAccepted] yalnız olay kuyruğa GERÇEKTEN girdiğinde çağrılır.
+     *
+     * `cz_deep_link_opened` buradan YAZILMAZ: o, uygulamanın kendi deep link işleyicisinden gelir;
+     * ikisini birden yazmak aynı açılışı çift sayardı.
      */
-    fun handlePushOpen(data: Map<String, String>, onAccepted: (() -> Unit)? = null) {
+    fun handlePushOpen(
+        data: Map<String, String>,
+        onAccepted: (() -> Unit)? = null,
+        onRouted: (() -> Unit)? = null,
+    ) {
+        routePushOpen(data, onRouted)
         val runId = PushOpen.runId(data) ?: return
         // Zaman çağrı ANINDA alınır (enqueueAsync ile aynı kural).
         val time = now()
@@ -248,6 +265,52 @@ internal class Core(
                 return@post
             }
             pushTokens?.submit(token)
+        }
+    }
+
+    /**
+     * Yükteki `deep_link`'i uygulamanın yönlendirmesine devreder. İş ana thread'e post edilir
+     * (Activity başlatmak ana thread işidir); çağıran thread'de yalnız birkaç string işlenir.
+     */
+    private fun routePushOpen(data: Map<String, String>, onRouted: (() -> Unit)?) {
+        val link = PushOpen.deepLink(data) ?: return
+        if (!PushOpen.routable(link)) {
+            // Link'in KENDİSİ loglanmaz: kampanya linki kişisel veri taşıyabilir.
+            warn("bildirimdeki deep link açılabilir bir şema taşımıyor; yok sayıldı")
+            return
+        }
+        mainPoster {
+            route(link)
+            onRouted?.invoke()
+        }
+    }
+
+    /**
+     * Önce uygulamanın kendi yönlendiricisi; yoksa linki uygulamanın KENDİ intent filtrelerine
+     * düşürürüz. `setPackage` kendi paketimizdir: link başka bir uygulamaya (tarayıcı dâhil) açılamaz,
+     * yani bildirim yükü bizi yabancı bir hedefe yönlendiremez.
+     */
+    private fun route(link: String) {
+        val handler = config.pushOpenHandler
+        if (handler != null) {
+            try {
+                handler.onPushOpen(link)
+            } catch (e: RuntimeException) {
+                warn("pushOpenHandler istisna attı: $e")
+            }
+            return
+        }
+        try {
+            app.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                    .setPackage(app.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: ActivityNotFoundException) {
+            // Uygulama bu şemayı/host'u manifest'te bildirmemiş: sayfa açılmaz ama çökme de olmaz.
+            warn("bildirimdeki deep link'i karşılayan intent filtresi yok; pushOpenHandler verin")
+        } catch (e: RuntimeException) {
+            warn("bildirimdeki deep link açılamadı: $e")
         }
     }
 

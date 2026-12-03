@@ -106,8 +106,8 @@ internal object FirebaseToken {
 }
 
 /**
- * Bildirime dokunulduğunda gelen `data` yükünün sözleşmesi. YALNIZ `deep_link` okunur; başka hiçbir
- * anahtar sözleşmenin parçası değildir.
+ * Bildirime dokunulduğunda gelen `data` yükünün sözleşmesi. YALNIZ `push_run_id` (ölçüm), `deep_link`
+ * (açılacak sayfa) ve `silent` okunur; başka hiçbir anahtar sözleşmenin parçası değildir.
  *
  * `silent: "1"` sunucunun uninstall yoklamasıdır (faz D): kullanıcıya hiçbir şey gösterilmemeli ve
  * uygulamada hiçbir iş tetiklenmemeli — bu yüzden deep link taşısa bile yok sayılır.
@@ -116,6 +116,13 @@ internal object PushOpen {
     const val KEY_DEEP_LINK = "deep_link"
     const val KEY_SILENT = "silent"
     const val KEY_RUN_ID = "push_run_id"
+
+    /**
+     * Açılabilir OLMAYAN şemalar. Link sunucudan (kampanya alanından) gelir; uygulamanın içini
+     * okuyan ya da betik çalıştıran bir şemayı bildirimden açmak, bildirimi yetki yükseltme aracına
+     * çevirirdi. `intent:` ayrıca `ACTION_VIEW` ile çözülürse başka bileşene atlamaya izin verir.
+     */
+    private val BLOCKED = setOf("javascript", "file", "content", "intent", "data", "about", "jar")
 
     fun deepLink(data: Map<String, String>): String? {
         if (data[KEY_SILENT] == "1") return null
@@ -132,6 +139,17 @@ internal object PushOpen {
         val raw = data[KEY_RUN_ID]?.trim() ?: return null
         if (raw.isEmpty() || raw.any { it !in '0'..'9' }) return null
         return raw.toLongOrNull()?.takeIf { it >= 1 }
+    }
+
+    /** Şemasız ("ac"), boş ya da engelli şemalı link yönlendirilmez. */
+    fun routable(link: String): Boolean {
+        val i = link.indexOf(':')
+        if (i <= 0 || i == link.length - 1) return false
+        val scheme = link.substring(0, i).lowercase()
+        if (scheme in BLOCKED) return false
+        // Şema sözdizimi (RFC 3986): harfle başlar, harf/rakam/+/-/. ile sürer.
+        if (!scheme[0].isLetter()) return false
+        return scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }
     }
 }
 

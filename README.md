@@ -92,12 +92,19 @@ Rıza yokken attribution sinyalleri kimliksiz uca (`POST /v1/attribution/anon`) 
 `device_id`, `user_id`, `distinct_id` ve `gaid` **bulunmaz**. `setConsent` ile `analytics` geri alınınca
 kuyruk, `device_id` ve kullanıcı kimliği diskten silinir.
 
-## Bildirime dokunma (`$push_opened`)
+## Bildirime dokunma (`$push_opened` + deep link)
 
-Sunucu her görünür bildirimin FCM `data`'sına `push_run_id` (ondalık dizge) koyar. Kullanıcı bildirime
-dokunduğunda, açılan Activity'de **initialize'dan sonra** bir kez çağırın; SDK `$push_opened` olayını
-`{run_id}` ile gönderir (dokunma başına bir olay; görünme/ulaşma değil). `push_run_id` yok, sayı değil ya da
-1'den küçükse olay gitmez. Rıza yoksa olay yazılmaz; initialize öncesi çağrı kaybolur.
+Sunucu her görünür bildirimin FCM `data`'sına `push_run_id` (ondalık dizge), açılacak sayfa varsa
+`deep_link` koyar. Kullanıcı bildirime dokunduğunda açılan Activity'de bir kez çağırın; SDK **iki iş**
+yapar ve biri ötekini bekletmez:
+
+1. **Ölçüm.** `push_run_id` geçerliyse `$push_opened` olayı `{run_id}` ile gider (dokunma başına bir
+   olay; görünme/ulaşma değil). Yok, sayı değil ya da 1'den küçükse olay gitmez. Rıza yoksa yazılmaz.
+2. **Sayfa.** `deep_link` varsa uygulamanın yönlendirmesine verilir — bu **rızaya bağlı değildir**:
+   kullanıcı bir sayfa açmak için dokundu, analitik rızası o sayfayı açmanın koşulu olamaz.
+
+`initialize` öncesi çağrı kaybolmaz: ilk 8 geçerli dokunma tutulur ve SDK başlayınca işlenir
+(tamponlanan dokunmanın deep link'i de o anda yönlendirilir).
 
 ```kotlin
 class MainActivity : Activity() {
@@ -112,13 +119,26 @@ class MainActivity : Activity() {
         Cizeylem.handlePushOpen(i)               // uygulama açıkken dokunma
     }
 }
-// Intent kullanmıyorsanız: Cizeylem.handlePushOpen(mapOf("push_run_id" to "4172"))
+// Intent kullanmıyorsanız (ön planda gösterilen bildirim):
+// Cizeylem.handlePushOpen(mapOf("push_run_id" to "4172", "deep_link" to "uygulamam://kampanya/42"))
 ```
 
-`handlePushOpen(intent)` olay kuyruğa GİRDİKTEN sonra Intent'e SDK'ya özgü bir işaret extra'sı koyar; ekran
-dönmesinde `onCreate` yeniden çalışıp aynı Intent nesnesi verilse bile ikinci olay yazılmaz (uygulamanın kendi
-extras'ı ve `deep_link` silinmez). initialize öncesi ya da rızasız çağrı işaret koymaz; rıza sonradan verilip
-aynı Intent yeniden verilirse açılma yazılır. Tekilleştirme yalnız aynı süreçte aynı Intent nesnesi içindir:
+Deep link nereye gider? `Configuration(pushOpenHandler = PushOpenHandler { link -> router.go(link) })`
+verdiyseniz **ana thread'de** ona; vermediyseniz SDK `ACTION_VIEW` intent'ini **kendi paketinize**
+sabitleyip (`setPackage`) başlatır, yani link uygulamanızın kendi intent filtrelerine düşer ve başka
+bir uygulamaya (tarayıcı dâhil) asla açılmaz. Manifest'te karşılayan filtre yoksa hiçbir şey olmaz.
+Şemasız linkler ve `javascript:`, `file:`, `content:`, `intent:`, `data:`, `about:`, `jar:` şemaları
+yönlendirilmez. Yükten yalnız `push_run_id`, `deep_link` ve `silent` sözleşmenin parçasıdır; sunucunun
+sessiz yoklaması (`silent` = `"1"`) hiçbir şey tetiklemez.
+
+SDK `cz_deep_link_opened` YAZMAZ: o olay sizin kendi deep link işleyicinizden (`handleDeepLink`)
+gelir — ikisini birden yazmak aynı açılışı çift sayardı.
+
+`handlePushOpen(intent)` yapılan işi Intent üzerinde işaretler: olay kuyruğa girdiyse biri, link
+yönlendirildiyse öteki (iki ayrı extra). Ekran dönmesinde `onCreate` yeniden çalışıp aynı Intent nesnesi
+verilse bile ikinci olay yazılmaz ve sayfa ikinci kez açılmaz (uygulamanın kendi extras'ı ve `deep_link`
+silinmez). initialize öncesi ya da rızasız çağrı olay işaretini koymaz; rıza sonradan verilip aynı Intent
+yeniden verilirse açılma yazılır — ama sayfa, zaten açılmışsa tekrar açılmaz. Tekilleştirme yalnız aynı süreçte aynı Intent nesnesi içindir:
 Activity ya da süreç yeniden kurulursa ya da Intent kopyalanırsa (trampoline Activity) olay bir kez daha
 yazılabilir. `Map` imzası tekilleştirmez: her çağrı ayrı açılma sayılır.
 
@@ -127,7 +147,7 @@ yazılabilir. `Map` imzası tekilleştirmez: her çağrı ayrı açılma sayıl�
 `Cizeylem.initialize` · `track` · `identify` · `setUserProperties` · `setUserPropertiesOnce` ·
 `addUserProperties` · `unsetUserProperties` · `sendUserProperties` · `setConsent` · `setOptOut` ·
 `handleDeepLink` · `setPushToken` · `handlePushOpen` · `flush` · `reset` · `getDistinctId` · `stats`
-— ve `Configuration`, `Consent`, `Stats`, `Logger`.
+— ve `Configuration`, `Consent`, `Stats`, `Logger`, `PushOpenHandler`.
 Attribution modülünde tek giriş: `Attribution.initialize(app, facebookAppId?)`.
 
 > `Cizeylem` üzerindeki `withConsent` / `sendIdentified` / `sendAnonymous` üyeleri attribution modülünün

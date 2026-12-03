@@ -1,5 +1,6 @@
 package com.cizeylem.sample.phone
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,7 +31,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Uygulama şemasıyla açıldıysa (adb shell am start -d cizeylemsample://x?utm_source=a) link işlenir.
         intent?.data?.let { Cizeylem.handleDeepLink(it.toString()) }
+        // Uygulama KAPALIYKEN bildirime dokunulduysa link intent extras'ında gelir:
+        // adb shell am start -n com.cizeylem.sample.phone/.MainActivity --es deep_link cizeylemsample://kampanya/42
+        intent?.let { Cizeylem.handlePushOpen(it) }
         setContent { MaterialTheme { Screen() } }
+    }
+
+    /** Uygulama AÇIKKEN bildirime dokunulduğunda (singleTop) link buradan gelir. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { Cizeylem.handleDeepLink(it.toString()) }
+        Cizeylem.handlePushOpen(intent)
     }
 }
 
@@ -59,6 +71,10 @@ private fun Screen() {
         Button(onClick = {
             Cizeylem.handleDeepLink("cizeylemsample://ac?utm_source=ornek&utm_campaign=deneme&click_id=c1")
         }) { Text("deep link dene") }
+        Button(onClick = {
+            // Bildirim yükünün aynısı: ön planda gösterilen bildirime dokunma senaryosu.
+            Cizeylem.handlePushOpen(mapOf("deep_link" to "cizeylemsample://kampanya/42"))
+        }) { Text("push aç dene") }
 
         Text("Durum", style = MaterialTheme.typography.titleLarge)
         Button(onClick = { stats = Cizeylem.stats().toString() }) { Text("stats yenile") }
