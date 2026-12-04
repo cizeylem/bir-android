@@ -65,7 +65,7 @@ Eklenenler (S1 ile sunucuya girecek; o gelene kadar gönderilir ama **saklanmaz*
 |---|---|
 | `lib` | `bir-android` |
 | `lib_version` | semver |
-| `app_build` | `versionCode` |
+| `app_build` | `versionCode`, metin olarak (`"55"`; sunucu sayı kabul etmez) |
 | `device_manufacturer` | ham `Build.MANUFACTURER` |
 | `network_type` | `wifi` · `cellular` · `ethernet` · `offline` · `other` |
 | `install_source` | `play` · `galaxy_store` · `appgallery` · `amazon` · `xiaomi` · `sideload` · `dev` · `test_lab` · `other` · `unknown` |

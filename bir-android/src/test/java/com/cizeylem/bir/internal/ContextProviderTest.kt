@@ -123,6 +123,14 @@ class ContextProviderTest {
         assertTrue(c["locale"] is String)
     }
 
+    // Sunucu sözleşmesi app_build'i metin bekler (iOS da metin yollar); sayı gönderilince tüm batch 400 alır.
+    @Test fun `app_build versionCode'un metin halidir`() {
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        info.longVersionCode = 55
+        shadowOf(ctx.packageManager).installPackage(info)
+        assertEquals("55", get()["app_build"])
+    }
+
     @Test fun `consent_scope yalnizca verilen anahtarlari icerir`() {
         assertEquals("analytics", get(Consent(analytics = true))["consent_scope"])
         assertEquals("analytics,adSharing", get(Consent(analytics = true, adSharing = true))["consent_scope"])

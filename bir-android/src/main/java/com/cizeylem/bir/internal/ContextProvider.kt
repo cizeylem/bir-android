@@ -55,7 +55,8 @@ internal class ContextProvider(app: Context, private val libVersion: String) {
     // versionName null olabilir; "değeri olmayan alan hiç yazılmaz" kuralı gereği o zaman alan hiç yazılmaz.
     private val appVersion: String? by lazy { packageInfo?.versionName }
 
-    private val appBuild: Long? by lazy { packageInfo?.let { versionCode(it) } }
+    // Metin: sunucu sözleşmesi (ve bir-ios) app_build'i string taşır; sayı gönderilirse batch'in tamamı 400 alır.
+    private val appBuild: String? by lazy { packageInfo?.let { versionCode(it).toString() } }
 
     private val installSource: String? by lazy { readInstallSource() }
 
