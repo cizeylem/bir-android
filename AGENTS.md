@@ -60,7 +60,7 @@ Burada koşulmadı; CI'ın (`.github/workflows/ci.yml`) koştuğu komutlar:
 - **Belge yalnız bugünü anlatır.** Plan, başlatma, devir, prompt, rapor, araştırma, as-built, sohbet notu ve durum notu
   repoya md olarak yazılmaz; plan oturumda kalır. `docs/` yalnız kodla eşleşen sözleşme, mimari ve işletim
   başvurusudur. İş bitince değişen olgu bu dosyaya ya da ilgili `docs/` belgesine işlenir; kişi adı, tarih, karar
-  kodu ve gelecek cümlesi yazılmaz.
+  kodu ve gelecek cümlesi yazılmaz. `.github/belge-denetimi.sh` bu türden adları reddeder (CI: `belge-denetimi.yml`).
 - Yorum ve belge Türkçe; kamuya açık API adları İngilizce. Java'dan çağrılabilirlik (`@JvmStatic`, `@JvmOverloads`)
   korunur; `JavaApiTest.java` derlenemezse CI kırmızı.
 - Test, sınanan sınıfın modülünde `src/test/java/com/cizeylem/bir/...` altına (`<Sınıf>Test.kt`).
