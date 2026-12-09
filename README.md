@@ -1,7 +1,7 @@
 # bir-android
 
 Çizeylem'in Android SDK'sı: olay toplama, oturum, dayanıklı kuyruk ve rıza yönetimi.
-**Üçüncü taraf bağımlılığı yoktur** (çekirdek AAR ~105 KB), `minSdk 21`, Kotlin ve Java'dan çağrılabilir.
+**Üçüncü taraf bağımlılığı yoktur** (çekirdek AAR ≤ 150 KB), `minSdk 21`, Kotlin ve Java'dan çağrılabilir.
 
 İki modül:
 
@@ -155,8 +155,7 @@ Attribution modülünde tek giriş: `Attribution.initialize(app, facebookAppId?)
 
 ## Belgeler
 
-- [`docs/SPEC.md`](docs/SPEC.md) — şartname (ne yapılacak)
-- [`docs/AS-BUILT.md`](docs/AS-BUILT.md) — as-built: ölçümler, protokol icatları, bilinçli kararlar
+- [`docs/SPEC.md`](docs/SPEC.md) — SDK sözleşmesi (protokol, davranış, context, rıza, kimlik, attribution)
 - [`docs/RELEASE.md`](docs/RELEASE.md) — yayın akışı (Maven Central)
 - [`bir-android-attribution/README.md`](bir-android-attribution/README.md) — attribution entegrasyonu
 

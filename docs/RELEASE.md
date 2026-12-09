@@ -43,7 +43,7 @@ Her iki modülün `build.gradle.kts`'inde
   GitHub Release yalnız Central'da gerçekten yayınlanmış bir sürüm için açılır.
 - Not: `PUBLISHED` olduktan sonra paketin `repo1.maven.org`'a ve aramaya düşmesi birkaç dakika daha sürebilir.
 
-## Repo secrets (Doğukan girer)
+## Repo secrets
 
 | Secret | İçerik |
 |---|---|
@@ -198,13 +198,13 @@ bekler), sonra `github-release`.
   yeniden çalıştırın; Release zaten varsa iş atlar.
 - Yayınlanmış bir sürüm **silinemez ve üzerine yazılamaz**; hatayı yeni PATCH sürümüyle düzeltin.
 
-## İlk yayın öncesi kontrol listesi
+## Önkoşullar ve yayın öncesi kontrol listesi
 
 - [ ] Sonatype Central Portal hesabı açıldı, `com.cizeylem` namespace'i doğrulandı (DNS TXT) — adım 1.
 - [ ] GPG anahtarı üretildi, açık anahtar anahtar sunucularına yüklendi — adım 2.
 - [ ] Dört secret repoya girildi — adım 3-4.
 - [ ] Depo public — adım 5.
-- [ ] Lisans: Apache-2.0 onaylandı (kardeş depo `bir-js` ile aynı); depoda `LICENSE` ve `NOTICE` var, POM lisansı ile tutarlı.
+- [ ] Lisans Apache-2.0: depodaki `LICENSE` ve `NOTICE` POM lisansıyla tutarlı.
 - [ ] POM'daki geliştirici/SCM bilgisi (`github.com/cizeylem/bir-android`, geliştirici "Çizeylem") doğru.
 - [ ] `VERSION_NAME` yayınlanacak sürüme ayarlandı ve ana dala alındı.
 - [ ] Yerel doğrulama temiz (aşağıda); `./scripts/measure-aar.sh` 150 KB altında.
@@ -238,24 +238,9 @@ ORG_GRADLE_PROJECT_signingInMemoryKeyPassword='...' \
 - Yerelde imzasız doğrulama bilinçlidir. CI'da imzasız yayın **mümkün değildir**: yayın adımından önceki ön kontrol, dört secret'tan biri boşsa işi anlamlı bir hata mesajıyla düşürür.
 - Entegrasyon iki modülü de ekler: `bir-android-attribution` çekirdeğe `implementation` ile bağlıdır (genel yüzeyinde
   çekirdek tipi yok, `api` gerekmez); tüketici zaten `Cizeylem.initialize` çağırdığı için çekirdeği açıkça ekler.
-- **İmzalı yol (`signAllPublications()`), `publishAndReleaseToMavenCentral` ve `publish.yml` gerçek ortamda hiç
-  çalıştırılmadı** (GPG anahtarı ve Sonatype hesabı henüz yok). İlk gerçek yayın bir doğrulama adımıdır; yalnız
-  `publishToMavenLocal` (imzasız) denendi. İlk yayın için bir ön sürüm (`0.1.0-rc.1`) denemek mümkündür, ama o
-  sürüm de Central'da kalıcıdır.
 
 ## CI (`.github/workflows/ci.yml`)
 
 Her push ve pull request'te çalışır; sır kullanmaz (yayın yalnız `publish.yml`). İki iş:
 `dogrula` (iki modülün `testDebugUnitTest`'i, `lint`, `scripts/measure-aar.sh` AAR boyut kapısı) ve
 `ornekler` (`samples/phone` ve `samples/tv` `assembleDebug`; ayrı iş olduğundan paralel koşar).
-
-## S5 geldiğinde: `spec-adapter` (HENÜZ YAZILMADI)
-
-Ortak test seti `bir-js/spec/` henüz yok (SPEC §9; Doğukan/Claude tarafında bekliyor). Olmayan bir
-sözleşmeye göre adaptör yazmak boşa gider, bu yüzden modül bilerek eklenmedi. Set gelince:
-
-1. `spec-adapter` modülü (JVM uygulaması, Android'e bağlı olmayan çekirdek mantığı sürer) eklenir; `settings.gradle.kts`'e dahil edilir.
-2. Adaptör **stdin'den JSON komut** okur, **stdout'a JSON sonuç** yazar; komut/sonuç biçimi ve alanları
-   birebir `bir-js/spec/` sözleşmesindendir. Biçim burada ÖNCEDEN uydurulmaz; önce sözleşme okunur.
-3. `ci.yml`'e, `bir-js/spec/` koşucusunu adaptöre bağlayan bir adım eklenir ve SPEC §8'deki
-   "S5 gelince `bir-js/spec/` adaptörü yeşil" maddesi bu adımla kapanır.

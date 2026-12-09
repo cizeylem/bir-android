@@ -65,4 +65,4 @@ sinyal bir sonraki açılışta yeniden okunup yeniden gönderilir. Sunucunun ay
 tekilleştirmesi beklenir; tekrar gönderim, kaybolan atıftan iyidir.
 
 Gövde biçimi ve alan adları (`play_` / `meta_` ön ekleri, `cz_attribution` event adı) için
-`docs/AS-BUILT.md` → "Attribution protokolü: bizim icatlarımız".
+`docs/SPEC.md` §7.

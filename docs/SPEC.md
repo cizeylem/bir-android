@@ -1,16 +1,7 @@
-# bir-android — SDK şartnamesi
+# bir-android — SDK sözleşmesi
 
-Kaynak: ClickUp Doc [Mobil SDK + MMP planı](https://app.clickup.com/6653229/docs/6b19d-8375)
-sayfa "1 · SDK şartnamesi" (§4) ve "2 · SDK promptları" (SH / SH-A / SI);
-`cizeylem-1/docs/PROTOCOL.md`; `cizeylem-1/docs/ARASTIRMA-MOBIL-CIHAZ-VERISI.md` §2.14, §3, §5.
-Referans davranış: `cizeylem/bir-js` → `packages/core/src/client.ts`.
-
-Bu dosya planın dayandığı sözleşmedir. Plan ile birlikte okunur.
-
-## 0. Amaç
-
-Mevcut AppsFlyer/Amplitude kurulumlarından Çizeylem'e geçiş için native Android analitik
-SDK'sı: telefon + Android TV + Fire TV. Davranış web/JS SDK'sıyla **birebir aynı**.
+Kotlin analitik SDK'sının davranış sözleşmesi: telefon, Android TV, Fire TV. Sunucu sözleşmesi
+`cizeylem-1/docs/PROTOCOL.md`. iOS eşi `bir-ios/docs/SPEC.md`.
 
 ## 1. Paketler
 
@@ -20,8 +11,9 @@ SDK'sı: telefon + Android TV + Fire TV. Davranış web/JS SDK'sıyla **birebir 
 | `com.cizeylem:bir-android-attribution` | Opt-in: Play referrer (AIDL), Meta referrer, GAID, mağaza kaynağı |
 
 - Sıfır üçüncü taraf bağımlılık (çekirdekte yalnız Kotlin stdlib + Android SDK).
-- AAR ≤ 150 KB (ölçülüp as-built'e yazılır).
-- `minSdk 21` [gerekçesiyle değiştirilebilir], `compileSdk`/`targetSdk 36`.
+- Çekirdek AAR ≤ 150 KB (`scripts/measure-aar.sh`; CI ve yayın kapısı).
+- `minSdk 21`, `compileSdk 36` (test `targetSdk 36`), Java 8 bytecode. Desugaring kapalı: API 21'de olmayan sınıf
+  kullanılmaz, üst API çağrıları sürüm denetimiyle sarılır.
 - Java'dan çağrılabilir API (`@JvmStatic`, `@JvmOverloads`).
 - R8 consumer rules paket içinde.
 
@@ -38,14 +30,14 @@ SDK'sı: telefon + Android TV + Fire TV. Davranış web/JS SDK'sıyla **birebir 
 - `$identify`: `distinct_id` (eski anonim) + `user_id`; sonrası `distinct_id = user_id`.
 - `reset()`: yeni anonim UUID, sunucuya çağrı yok.
 
-## 3. §4 şartname (üç platformda aynı)
+## 3. Davranış (telefon ve TV'de aynı)
 
 | Konu | Karar |
 |---|---|
 | Kurulum | `init("ck_w_…")` tek satır; varsayılan `https://in.cizeylem.com` |
 | Kuyruk | Dosya (SQLite değil), `.tmp` → atomik rename; ≤ 1.000 event / 5 MB; dolunca en eski düşer |
 | Flush | 30 event · 30 sn · arka plana geçiş |
-| Retry | 1 / 8 / 32 / 128 / 300 sn, ±%50 jitter; 5xx'te asla düşürme; 413 böl; 401 dur; 429 30 sn |
+| Retry | 1 / 8 / 32 / 128 / 300 sn, jitter; 5xx'te asla düşürme; 413 böl; 401 dur; 429 `Retry-After`, yoksa 30 sn |
 | device_id | Rastgele UUID v4, `noBackupFilesDir`. Yeniden kurulum = yeni id |
 | Oturum | `session_id` = oturum başlangıcının epoch ms'i (string); 30 dk hareketsizlik → yeni oturum |
 | Yaşam döngüsü | `cz_app_installed{existing_install}` · `cz_app_updated` · `cz_app_opened` · `cz_app_backgrounded` |
@@ -54,12 +46,12 @@ SDK'sı: telefon + Android TV + Fire TV. Davranış web/JS SDK'sıyla **birebir 
 | Amplitude devralma | **Salt okuma**; geçersiz değer listesi; `$set_once {migrated_from}` |
 | Eşzamanlılık | `track()` yalnız kuyruğa; Binder/disk **asla** çağıran thread'de |
 
-## 4. Context alanları (ARASTIRMA §5.1 / §5.2)
+## 4. Context alanları
 
 Mevcut (PROTOCOL §2): `platform`, `app_version`, `os_name`, `os_version`, `device_model`,
 `device_type`, `locale`, `timezone`, `screen_width`, `screen_height`.
 
-Eklenenler (S1 ile sunucuya girecek; o gelene kadar gönderilir ama **saklanmaz**):
+Mobil ek alanlar:
 
 | Alan | Değer kümesi |
 |---|---|
@@ -72,7 +64,7 @@ Eklenenler (S1 ile sunucuya girecek; o gelene kadar gönderilir ama **saklanmaz*
 | `app_state` | `foreground` · `background` |
 | `platform` | `android` · `android_tv` · `fire_tv` (çalışma anında tespit) |
 | `device_type` | `mobile` · `tablet` · `tv` |
-| `consent_scope` | verilen rıza anahtarları (S3) |
+| `consent_scope` | verilen rıza anahtarları |
 
 TV tespiti: Android TV = `FEATURE_LEANBACK` / `uiMode == TELEVISION`;
 Fire TV = `amazon.hardware.fire_tv` (model öneki güvenilmez).
@@ -91,7 +83,7 @@ Aynı APK telefonda `android`, TV'de `android_tv` yazar.
 
 İlke: **parmak izi (IP+UA eşleşmesi) hiçbir yerde yazılmaz.**
 
-## 6. Kimlik ve Amplitude devralma (ARASTIRMA §3)
+## 6. Kimlik ve Amplitude devralma
 
 device_id = rastgele UUID v4, `getNoBackupFilesDir()/cizeylem/device_id` (AtomicFile).
 SharedPreferences **kullanılmaz**: Auto Backup kimliği yeni cihaza kopyalar.
@@ -104,12 +96,12 @@ Devralma sırası (salt okuma, ilk bulan kazanır):
 5. Eski SharedPreferences `com.amplitude.api.<paket>` / `com.amplitude.api.deviceId`
 6. Yeni UUID
 
-Geçersiz değerler elenir: `""`, `9774d56d682e549c`, `unknown`, `000000000000000`,
-`Android`, `DEFACE`, sıfır-UUID.
+Geçersiz değerler elenir (büyük/küçük harf fark etmez): `""`, `9774d56d682e549c`, `unknown`, `000000000000000`,
+`android`, `deface`, sıfır-UUID; sonu `S` ile biten eski Amplitude-Android kimlikleri de alınmaz.
 Devralma olduysa `$set_once {migrated_from}` + `cz_app_installed{existing_install: true}`.
 Amplitude'un `optOut` değeri korunur. Amplitude kaydı **silinmez/değiştirilmez**.
 
-## 7. Attribution modülü (SH-A, §5.2)
+## 7. Attribution modülü
 
 | Sinyal | Kural |
 |---|---|
@@ -120,32 +112,47 @@ Amplitude'un `optOut` değeri korunur. Amplitude kaydı **silinmez/değiştirilm
 
 Rıza yoksa kimliksiz `POST /v1/attribution/anon` (gövdede `device_id`/`user_id` **yok**).
 
-## 8. Kabul kriterleri
+### 7.1 Rıza ve yol
 
-- [ ] Birim testler yeşil
-- [ ] S5 gelince `bir-js/spec/` adaptörü yeşil
-- [ ] AAR boyutu ölçülmüş, ≤ 150 KB
-- [ ] StrictMode açık örnek uygulamada ihlal yok
-- [ ] Central Portal'a `android-v*` tag'iyle yayınlandı (hesap Doğukan'da)
-- [ ] İlk müşteri TV uygulamasında pilot entegrasyon: Central sürümüne bağlı, event'ler test projesinde
-      görünüyor, eski `device_id` korunmuş (merge + canlı Doğukan'da)
-
-## 9. Bizde olmayanlar (Doğukan'ı bekleyen)
-
-| Ne | Etkisi |
+| Rıza | Yol |
 |---|---|
-| Test projesi + `ck_w_` write key | Canlı sunucuya deneme gönderilemez |
-| S1 — mobil context kolonları | §4 alanları gönderilir, sunucuda saklanmaz |
-| S3 — `context.consent` + `/v1/attribution/anon` | SH-A'nın rızasız yolu uçtan uca denenemez |
-| S5 — ortak test seti `bir-js/spec/` | "spec yeşil" yerine birim testler |
-| Sonatype Central Portal + `com.cizeylem` + GPG | SI yayın adımı |
-| `research_notes/…` (sdk_engineering.md, android_google_play.md) | Doğukan'ın makinesinde; gerekirse istenecek |
+| `analytics` **ve** `attribution` | `cz_attribution` event'i, normal kuyruk, `POST /v1/batch`; alanlar `props`'ta |
+| Diğer her durum | `POST /v1/attribution/anon`; düz JSON nesnesi: `sent_at` (ms) + ham alanlar |
 
-## 10. Açık noktalar
+GAID yalnız kimlikli yolda toplanır (`adSharing` + `AD_ID` izni + sınırsız kimlik). Kimliksiz gövdeden `device_id`,
+`user_id`, `distinct_id`, `gaid` ayrıca süzülür (`EventJson.IDENTITY_KEYS`). Başlıklar iki uçta da aynı:
+`Content-Type: application/json`, `Content-Encoding: gzip`, `Authorization: Bearer <writeKey>`.
 
-- **[doğrula]** Play Install Referrer AIDL arayüz/intent adları → `installreferrer:2.2` AAR'ından.
-- **[doğrula]** Fire TV'nin yeni modelleri Vega OS olabilir (APK yok) → pilot Android TV ile.
-- **[sor]** §4'teki "tvOS ≤100 event / 5'te flush" yalnız tvOS için yazılmış.
-  Android TV / Fire TV bu planda mobil sınırlarını (1.000 event, 30'da flush) kullanır.
-- **[sor]** Fire TV'de Amazon reklam kimliği politikası (ARASTIRMA §8-3). Pilot TV uygulaması bugün
-  kendi UUID'siyle yayında; plan UUID'yi sürdürür.
+### 7.2 Alan adları
+
+Play ve Meta ikisi de `install_referrer` kullandığı için önekle ayrılır; değerler ham taşınır.
+
+| Kaynak | Anahtarlar |
+|---|---|
+| Play Install Referrer | `play_` + Play yanıtının anahtarları (`play_install_referrer`, `play_referrer_click_timestamp_seconds`, `play_install_begin_timestamp_seconds`, `*_server_seconds`, `play_google_play_instant`, `play_install_version`) |
+| Meta Install Referrer | `meta_` + Meta yanıtının anahtarları (`meta_install_referrer`, `meta_is_ct`, `meta_actual_timestamp`) |
+| Mağaza kaynağı | `install_source` |
+| Reklam kimliği | `gaid` |
+
+Okunamayan alan gövdeye hiç yazılmaz (null gönderilmez).
+
+### 7.3 Tekrar gönderim
+
+Sinyalin "okundu" işareti yalnız kalıcı devirden sonra yazılır: kimlikli yolda kuyruğa yazılınca, kimliksiz yolda
+sunucudan 2xx gelince. Başka her sonuçta sinyal bir sonraki açılışta yeniden gönderilir; kimliksiz uçta tekilleştirme
+anahtarı yoktur, sunucu ham referrer'ı tekilleştirir.
+
+İşaret dosyası `<noBackupDir>/cizeylem/attr_state`: sinyal başına tek boolean, kimlik ya da zaman taşımaz. Rızasız
+da yazılır (çekirdeğin "rızasız kalıcı iz yok" kuralının tek istisnası) ve rıza geri alınınca silinmez; yazılmasa
+aynı kimliksiz sinyal her açılışta yeniden giderdi.
+
+### 7.4 Wire protokolü (kütüphanesiz)
+
+- Play: descriptor `com.google.android.finsky.externalreferrer.IGetInstallReferrerService`, action
+  `com.google.android.finsky.BIND_GET_INSTALL_REFERRER_SERVICE`, component
+  `com.android.vending/com.google.android.finsky.externalreferrer.GetInstallReferrerService`, transaction 1
+  (`PlayReferrer.kt`). `.aidl` kullanılmaz: `installreferrer` AAR'ıyla "Duplicate class" verirdi.
+- GAID: action `com.google.android.gms.ads.identifier.service.START`, `setPackage("com.google.android.gms")`,
+  descriptor `com.google.android.gms.ads.identifier.internal.IAdvertisingIdService`, kod 1 `getId`, kod 2
+  `isLimitAdTrackingEnabled` (`AdvertisingId.kt`). Sıfır kimlik gönderilmez.
+- `AD_ID` izni modül manifest'inde **yok**: ana uygulama ekler (`bir-android-attribution/README.md`).
