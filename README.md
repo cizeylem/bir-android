@@ -29,9 +29,9 @@ Uygulama modülünün `build.gradle.kts`'i:
 
 ```kotlin
 dependencies {
-    implementation("com.cizeylem:bir-android:0.1.0")
+    implementation("com.cizeylem:bir-android:0.2.0")
     // İsteğe bağlı: attribution. Çekirdeğe bağımlıdır, tek başına kullanılmaz; ikisi aynı sürümle eklenir.
-    implementation("com.cizeylem:bir-android-attribution:0.1.0")
+    implementation("com.cizeylem:bir-android-attribution:0.2.0")
 }
 ```
 
